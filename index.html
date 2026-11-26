@@ -1,0 +1,400 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SNAFU</title>
+<style>
+  :root {
+    --phosphor: #e6efff;
+    --bezel: #2a2724;
+    --bezel-edge: #3a3632;
+    --room: #141210;
+    --caption: #8a8378;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; background: var(--room); }
+  body {
+    display: flex; flex-direction: column; align-items: center; justify-content: center;
+    gap: 14px; padding: 16px; overflow: hidden;
+    font: 13px/1.4 ui-monospace, "DejaVu Sans Mono", Menlo, monospace; color: var(--caption);
+  }
+  .bezel {
+    background: var(--bezel);
+    border: 1px solid var(--bezel-edge);
+    border-radius: 22px;
+    padding: clamp(10px, 2.5vmin, 28px);
+    box-shadow: 0 20px 60px #000a, inset 0 2px 0 #ffffff10;
+  }
+  .tube {
+    position: relative;
+    width: min(calc(100vw - 100px), calc((100vh - 120px) * 4 / 3));
+    aspect-ratio: 4 / 3;
+    background: radial-gradient(ellipse at center, #0b0d10 0%, #050607 70%, #000 100%);
+    border-radius: 18px / 22px;
+    overflow: hidden;
+    box-shadow: inset 0 0 40px #000, inset 0 0 6px #000;
+  }
+  canvas {
+    position: absolute; inset: 4%;
+    width: 92%; height: 92%;
+    image-rendering: pixelated;
+    filter: drop-shadow(0 0 1.5px #b8d0ffcc) drop-shadow(0 0 7px #7fa8ff55);
+  }
+  .scan {
+    position: absolute; inset: 0; pointer-events: none;
+    background: repeating-linear-gradient(to bottom, transparent 0 2px, #00000059 2px 3px);
+  }
+  .glass {
+    position: absolute; inset: 0; pointer-events: none;
+    background: radial-gradient(ellipse at 30% 20%, #ffffff0d 0%, transparent 45%);
+  }
+  .caption { letter-spacing: .08em; text-align: center; }
+  .caption b { color: #c9c1b4; font-weight: normal; }
+</style>
+</head>
+<body>
+<div class="bezel">
+  <div class="tube">
+    <canvas id="screen" width="768" height="576"></canvas>
+    <div class="scan"></div>
+    <div class="glass"></div>
+  </div>
+</div>
+<div class="caption">
+  <b>W A S Y</b> player 1 &nbsp;·&nbsp; <b>I J K M</b> player 2 &nbsp;·&nbsp;
+  <b>SPACE</b> start &nbsp;·&nbsp; <b>1–9</b> speed &nbsp;·&nbsp; <b>O</b> obstacles &nbsp;·&nbsp; <b>ESC</b> menu
+</div>
+
+<script>
+"use strict";
+
+// ---------------------------------------------------------------------------
+// TRS-80 Model III screen: 64x16 characters; each character cell is either a
+// 5x7 text glyph or a 2x3 block-graphics cell, which gives 128x48 "pixels".
+// The canvas is 768x576 (4:3), so one graphics pixel is 6x12 canvas pixels.
+// ---------------------------------------------------------------------------
+const W = 128, H = 48, COLS = 64, ROWS = 16;
+const PX = 6, PY = 12;            // canvas size of one graphics pixel
+const CW = 12, CH = 36;           // canvas size of one character cell
+const INK = "#e6efff";
+
+const canvas = document.getElementById("screen");
+const ctx = canvas.getContext("2d");
+
+// 5x7 font, rows top to bottom.
+const FONT_SRC = {
+  "A":"01110 10001 10001 11111 10001 10001 10001", "B":"11110 10001 10001 11110 10001 10001 11110",
+  "C":"01110 10001 10000 10000 10000 10001 01110", "D":"11110 10001 10001 10001 10001 10001 11110",
+  "E":"11111 10000 10000 11110 10000 10000 11111", "F":"11111 10000 10000 11110 10000 10000 10000",
+  "G":"01111 10000 10000 10011 10001 10001 01111", "H":"10001 10001 10001 11111 10001 10001 10001",
+  "I":"01110 00100 00100 00100 00100 00100 01110", "J":"00001 00001 00001 00001 00001 10001 01110",
+  "K":"10001 10010 10100 11000 10100 10010 10001", "L":"10000 10000 10000 10000 10000 10000 11111",
+  "M":"10001 11011 10101 10101 10001 10001 10001", "N":"10001 10001 11001 10101 10011 10001 10001",
+  "O":"01110 10001 10001 10001 10001 10001 01110", "P":"11110 10001 10001 11110 10000 10000 10000",
+  "Q":"01110 10001 10001 10001 10101 10010 01101", "R":"11110 10001 10001 11110 10100 10010 10001",
+  "S":"01110 10001 10000 01110 00001 10001 01110", "T":"11111 00100 00100 00100 00100 00100 00100",
+  "U":"10001 10001 10001 10001 10001 10001 01110", "V":"10001 10001 10001 10001 10001 01010 00100",
+  "W":"10001 10001 10001 10101 10101 10101 01010", "X":"10001 10001 01010 00100 01010 10001 10001",
+  "Y":"10001 10001 01010 00100 00100 00100 00100", "Z":"11111 00001 00010 00100 01000 10000 11111",
+  "0":"01110 10001 10011 10101 11001 10001 01110", "1":"00100 01100 00100 00100 00100 00100 01110",
+  "2":"01110 10001 00001 00010 00100 01000 11111", "3":"11111 00010 00100 00010 00001 10001 01110",
+  "4":"00010 00110 01010 10010 11111 00010 00010", "5":"11111 10000 11110 00001 00001 10001 01110",
+  "6":"00110 01000 10000 11110 10001 10001 01110", "7":"11111 00001 00010 00100 01000 01000 01000",
+  "8":"01110 10001 10001 01110 10001 10001 01110", "9":"01110 10001 10001 01111 00001 00010 01100",
+  " ":"00000 00000 00000 00000 00000 00000 00000", "!":"00100 00100 00100 00100 00100 00000 00100",
+  "'":"00100 00100 01000 00000 00000 00000 00000", "(":"00010 00100 01000 01000 01000 00100 00010",
+  ")":"01000 00100 00010 00010 00010 00100 01000", "*":"00000 00100 10101 01110 10101 00100 00000",
+  "+":"00000 00100 00100 11111 00100 00100 00000", ",":"00000 00000 00000 00000 01100 00100 01000",
+  "-":"00000 00000 00000 11111 00000 00000 00000", ".":"00000 00000 00000 00000 00000 01100 01100",
+  "/":"00000 00001 00010 00100 01000 10000 00000", ":":"00000 01100 01100 00000 01100 01100 00000",
+  "=":"00000 00000 11111 00000 11111 00000 00000", ">":"01000 00100 00010 00001 00010 00100 01000",
+  "?":"01110 10001 00001 00010 00100 00000 00100", "_":"00000 00000 00000 00000 00000 00000 11111",
+};
+const FONT = {};
+for (const [ch, rows] of Object.entries(FONT_SRC)) FONT[ch] = rows.split(" ");
+
+// TRS-80 graphics characters 128..191: bit0 top-left, bit1 top-right,
+// bit2 middle-left, bit3 middle-right, bit4 bottom-left, bit5 bottom-right.
+const G_TOP = 128 + 48, G_BOTTOM = 128 + 3, G_LEFT = 128 + 42, G_RIGHT = 128 + 21;
+const G_TL = 128 + 32, G_TR = 128 + 16, G_BL = 128 + 2, G_BR = 128 + 1;
+
+// ---------------------------------------------------------------------------
+// State
+// ---------------------------------------------------------------------------
+const EMPTY = 0, SOLID = 1;          // grid: 0 empty, 1 frame/obstacle, 2/3 snakes
+const grid = new Uint8Array(W * H);
+const overlay = new Array(COLS * ROWS).fill(null);   // text char or graphics code
+const DX = [0, 1, 0, -1], DY = [-1, 0, 1, 0];        // up, right, down, left
+const OBSTACLES = ["NONE", "DOTS", "WALLS", "DOTS+WALLS"];
+const START = [{ x: 32, y: 24 }, { x: 95, y: 24 }];
+const KEYMAP = {                                     // physical keys (e.code)
+  KeyW: [0, 0], KeyS: [0, 1], KeyZ: [0, 2], KeyA: [0, 3],   // KeyZ = "Y" on QWERTZ
+  KeyI: [1, 0], KeyK: [1, 1], KeyM: [1, 2], KeyJ: [1, 3],
+};
+
+let speed = 5, obstacles = 3;
+try {
+  const saved = JSON.parse(localStorage.getItem("snafu") || "{}");
+  if (saved.speed >= 1 && saved.speed <= 9) speed = saved.speed;
+  if (saved.obstacles >= 0 && saved.obstacles <= 3) obstacles = saved.obstacles;
+} catch (e) { /* storage unavailable */ }
+function saveSettings() {
+  try { localStorage.setItem("snafu", JSON.stringify({ speed, obstacles })); } catch (e) {}
+}
+
+let state = "title";      // title | ready | play | crash | over
+let players = [];
+let wins = [0, 0];
+let crashPoints = [];
+let result = "";
+let timer = 0;            // end time of ready / crash phase
+let acc = 0, lastT = 0;
+
+// Speed 1 ~ 5.5 steps/s (kid speed) ... speed 9 ~ 70 steps/s.
+const stepMs = () => 180 * Math.pow(14 / 180, (speed - 1) / 8);
+
+// ---------------------------------------------------------------------------
+// Screen helpers
+// ---------------------------------------------------------------------------
+const idx = (x, y) => y * W + x;
+
+function clearOverlay() { overlay.fill(null); }
+function print(col, row, str) {
+  for (let i = 0; i < str.length; i++) {
+    const c = col + i;
+    if (c >= 0 && c < COLS) overlay[row * COLS + c] = FONT[str[i]] ? str[i] : " ";
+  }
+}
+function printCenter(row, str) { print(Math.floor((COLS - str.length) / 2), row, str); }
+
+function drawFrame() {
+  for (let x = 0; x < W; x++) { grid[idx(x, 0)] = SOLID; grid[idx(x, H - 1)] = SOLID; }
+  for (let y = 0; y < H; y++) { grid[idx(0, y)] = SOLID; grid[idx(W - 1, y)] = SOLID; }
+}
+
+function inSafeZone(x, y) {
+  return START.some(p => Math.abs(x - p.x) <= 13 && Math.abs(y - p.y) <= 7);
+}
+
+function placeObstacles() {
+  const rnd = n => Math.floor(Math.random() * n);
+  if (obstacles & 1) {                         // dots
+    for (let n = 0, tries = 0; n < 36 && tries < 2000; tries++) {
+      const x = 2 + rnd(W - 4), y = 2 + rnd(H - 4);
+      if (inSafeZone(x, y) || grid[idx(x, y)]) continue;
+      grid[idx(x, y)] = SOLID; n++;
+    }
+  }
+  if (obstacles & 2) {                         // short straight walls
+    for (let n = 0, tries = 0; n < 14 && tries < 2000; tries++) {
+      const horiz = Math.random() < 0.5;
+      const len = horiz ? 4 + rnd(11) : 2 + rnd(6);
+      const x = 2 + rnd(W - 4 - (horiz ? len : 0));
+      const y = 2 + rnd(H - 4 - (horiz ? 0 : len));
+      const cells = [];
+      for (let i = 0; i < len; i++) cells.push(horiz ? [x + i, y] : [x, y + i]);
+      if (cells.some(([cx, cy]) => inSafeZone(cx, cy))) continue;
+      for (const [cx, cy] of cells) grid[idx(cx, cy)] = SOLID;
+      n++;
+    }
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Game flow
+// ---------------------------------------------------------------------------
+function showTitle() {
+  state = "title";
+  wins = [0, 0];
+  grid.fill(EMPTY);
+  drawFrame();
+  clearOverlay();
+  printCenter(2, "S N A F U");
+  printCenter(3, "- - - - - - - - -");
+  print(8, 5, "PLAYER 1  (LEFT)");     print(40, 5, "PLAYER 2  (RIGHT)");
+  print(15, 6, "W");                    print(48, 6, "I");
+  print(13, 7, "A   S");                print(46, 7, "J   K");
+  print(15, 8, "Y");                    print(48, 8, "M");
+  printCenter(10, "STEER YOUR SNAKE. IT GROWS WITH EVERY STEP.");
+  printCenter(11, "WHOEVER CRASHES INTO ANYTHING LOSES THE ROUND.");
+  updateTitleSettings();
+}
+
+function updateTitleSettings() {
+  print(1, 13, " ".repeat(62));
+  printCenter(13, `SPEED (1-9): ${speed}      OBSTACLES (O): ${OBSTACLES[obstacles].padEnd(10)}`);
+}
+
+function newRound(now) {
+  grid.fill(EMPTY);
+  clearOverlay();
+  drawFrame();
+  placeObstacles();
+  players = START.map((s, i) => {
+    grid[idx(s.x, s.y)] = 2 + i;
+    return { x: s.x, y: s.y, dir: Math.floor(Math.random() * 4), queue: [] };
+  });
+  crashPoints = [];
+  state = "ready";
+  timer = now + 1000;
+}
+
+function step() {
+  const next = players.map(p => {
+    while (p.queue.length) {
+      const d = p.queue.shift();
+      if (d !== p.dir) { p.dir = d; break; }   // reversing runs into your own body
+    }
+    return { x: p.x + DX[p.dir], y: p.y + DY[p.dir] };
+  });
+  const dead = next.map(n => grid[idx(n.x, n.y)] !== EMPTY);
+  if (next[0].x === next[1].x && next[0].y === next[1].y) dead[0] = dead[1] = true;
+
+  if (dead[0] || dead[1]) {
+    crashPoints = next.filter((n, i) => dead[i]);
+    if (dead[0] && dead[1]) result = "BOTH CRASHED - DRAW!";
+    else {
+      const w = dead[0] ? 1 : 0;
+      wins[w]++;
+      result = `PLAYER ${w + 1} WINS!`;
+    }
+    state = "crash";
+    timer = performance.now() + 1000;
+    return;
+  }
+  players.forEach((p, i) => {
+    p.x = next[i].x; p.y = next[i].y;
+    grid[idx(p.x, p.y)] = 2 + i;
+  });
+}
+
+const BOX_C0 = 14, BOX_C1 = 49, BOX_H = 8;
+let boxRow = 4;
+
+// Put the box at the top, middle or bottom - wherever it hides the fewest
+// snake pixels and never the crash point.
+function chooseBoxRow() {
+  let best = 4, bestCost = Infinity;
+  for (const r0 of [4, 1, 7]) {
+    const x0 = BOX_C0 * 2, x1 = BOX_C1 * 2 + 1, y0 = r0 * 3, y1 = (r0 + BOX_H) * 3 - 1;
+    let cost = 0;
+    for (let y = y0; y <= y1; y++)
+      for (let x = x0; x <= x1; x++) if (grid[idx(x, y)] >= 2) cost++;
+    if (crashPoints.some(p => p.x >= x0 - 2 && p.x <= x1 + 2 && p.y >= y0 - 1 && p.y <= y1 + 1)) cost += 10000;
+    if (cost < bestCost) { best = r0; bestCost = cost; }
+  }
+  return best;
+}
+
+function showResultBox() {
+  boxRow = chooseBoxRow();
+  const c0 = BOX_C0, c1 = BOX_C1, r0 = boxRow, r1 = boxRow + BOX_H - 1;
+  for (let r = r0; r <= r1; r++)
+    for (let c = c0; c <= c1; c++) overlay[r * COLS + c] = " ";
+  for (let c = c0 + 1; c < c1; c++) { overlay[r0 * COLS + c] = G_TOP; overlay[r1 * COLS + c] = G_BOTTOM; }
+  for (let r = r0 + 1; r < r1; r++) { overlay[r * COLS + c0] = G_LEFT; overlay[r * COLS + c1] = G_RIGHT; }
+  overlay[r0 * COLS + c0] = G_TL; overlay[r0 * COLS + c1] = G_TR;
+  overlay[r1 * COLS + c0] = G_BL; overlay[r1 * COLS + c1] = G_BR;
+  printCenter(r0 + 2, result);
+  printCenter(r0 + 3, `SCORE  ${wins[0]} : ${wins[1]}`);
+  updateBoxSettings();
+  printCenter(r0 + 6, "SPACE = NEXT ROUND  ESC = MENU");
+}
+
+function updateBoxSettings() {
+  print(BOX_C0 + 1, boxRow + 5, " ".repeat(BOX_C1 - BOX_C0 - 1));
+  printCenter(boxRow + 5, `SPEED ${speed}   OBST. ${OBSTACLES[obstacles]}`);
+}
+
+// ---------------------------------------------------------------------------
+// Input
+// ---------------------------------------------------------------------------
+document.addEventListener("keydown", e => {
+  const now = performance.now();
+  const menu = state === "title" || state === "over";
+
+  if (KEYMAP[e.code] && (state === "ready" || state === "play")) {
+    e.preventDefault();
+    if (e.repeat) return;
+    const [pl, dir] = KEYMAP[e.code];
+    const q = players[pl].queue;
+    if (q[q.length - 1] !== dir && q.length < 3) q.push(dir);
+    return;
+  }
+  if (e.code === "Space") {
+    e.preventDefault();
+    if (menu && !e.repeat) newRound(now);
+    return;
+  }
+  if (e.code === "Escape") { showTitle(); return; }
+  if (!menu) return;
+
+  if (/^[1-9]$/.test(e.key)) speed = +e.key;
+  else if (e.code === "KeyO") obstacles = (obstacles + 1) % 4;
+  else return;
+  saveSettings();
+  if (state === "title") updateTitleSettings(); else updateBoxSettings();
+});
+
+// ---------------------------------------------------------------------------
+// Main loop and rendering
+// ---------------------------------------------------------------------------
+function update(t) {
+  const dt = Math.min(t - lastT, 250);
+  lastT = t;
+  if (state === "ready" && t >= timer) { state = "play"; acc = 0; }
+  else if (state === "play") {
+    acc += dt;
+    const ms = stepMs();
+    while (acc >= ms && state === "play") { acc -= ms; step(); }
+  }
+  else if (state === "crash" && t >= timer) { state = "over"; showResultBox(); }
+  else if (state === "title")             // blinking prompt
+    printCenter(14, Math.floor(t / 400) % 2 ? " ".repeat(20) : "PRESS SPACE TO START");
+}
+
+function render(t) {
+  ctx.clearRect(0, 0, canvas.width, canvas.height);
+  ctx.fillStyle = INK;
+  const blink = Math.floor(t / 125) % 2 === 0;
+  const hidden = new Set();
+  if (state === "ready" && !blink) players.forEach(p => hidden.add(idx(p.x, p.y)));
+  if ((state === "crash" || state === "over") && !blink)
+    crashPoints.forEach(p => hidden.add(idx(p.x, p.y)));
+
+  for (let row = 0; row < ROWS; row++) {
+    for (let col = 0; col < COLS; col++) {
+      const o = overlay[row * COLS + col];
+      const cx = col * CW, cy = row * CH;
+      if (o === null) {
+        for (let sy = 0; sy < 3; sy++)
+          for (let sx = 0; sx < 2; sx++) {
+            const i = idx(col * 2 + sx, row * 3 + sy);
+            if (grid[i] !== EMPTY && !hidden.has(i)) ctx.fillRect(cx + sx * PX, cy + sy * PY, PX, PY);
+          }
+      } else if (typeof o === "number") {
+        const bits = o - 128;
+        for (let b = 0; b < 6; b++)
+          if (bits & (1 << b)) ctx.fillRect(cx + (b & 1) * PX, cy + (b >> 1) * PY, PX, PY);
+      } else {
+        const g = FONT[o];
+        for (let r = 0; r < 7; r++)
+          for (let c = 0; c < 5; c++)
+            if (g[r][c] === "1") ctx.fillRect(cx + 1 + c * 2, cy + 6 + r * 3, 2, 3);
+      }
+    }
+  }
+}
+
+function frame(t) {
+  update(t);
+  render(t);
+  requestAnimationFrame(frame);
+}
+
+showTitle();
+requestAnimationFrame(t => { lastT = t; frame(t); });
+</script>
+</body>
+</html>

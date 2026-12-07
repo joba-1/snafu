@@ -17,19 +17,26 @@ It is a single self-contained file: open `index.html` in any browser.
   middle of their half, pointing in a random direction.
 - **W A S Y** steers player 1 and **I J K M** steers player 2. On a US keyboard
   player 1's lower key is Z, because the game reads key positions, not letters.
+- **C** on the title screen lets a player choose other steering keys (in
+  2-player mode, press 1 or 2 first). Press the keys for up, down, left and
+  right in turn. **ESC** cancels, and **BACKSPACE** puts all keys back to the
+  defaults. Any key works except ESC, SPACE, BACKSPACE, a key already in use
+  and the function keys.
 - Snakes move at a constant speed and grow with every step; the tail never
-  disappears.
+  disappears. As on the original, they move equally fast across and up or
+  down the screen: a block pixel is twice as tall as it is wide, so a
+  vertical step takes twice as long as a horizontal one.
 - Crashing into the frame, a dot, a wall or any snake ends the round, and the
   other player is shown as the winner. If both crash in the same step, it's a
   draw.
 - Turning back the way you came runs into your own body and kills you.
 - **P** switches between 2 players and 1 player against the computer. In
   1-player mode you steer the left snake with W A S Y and the computer drives
-  the right one. It never crashes, so the question is how long you last; the
-  result box shows your steps and your best of the session. Now and then the
+  the right one. It hardly ever crashes, so the question is how long you last;
+  the result box shows your steps and your best of the session. Now and then the
   computer turns at random, so it is not completely predictable.
-- **1–9** sets the speed, from about 5 steps per second (kid speed) to about 70
-  (you can't react before the first obstacle).
+- **1–9** sets the speed, from about 5 horizontal steps per second (kid speed)
+  to about 70 (you can't react before the first obstacle).
 - **O** cycles the obstacles: none, dots, walls, or dots plus walls. Walls are
   short and straight, and the area around each start point stays clear.
 - **SPACE** starts a new round. After pressing it, the start dots blink for one
@@ -44,7 +51,9 @@ It is a single self-contained file: open `index.html` in any browser.
   of the screen so it hides as little of the snakes as possible.
 - Up to three key presses are buffered per player, so quick double turns still
   work at speed 9.
-- Number of players, speed and obstacle settings are remembered in the browser.
+- Steering keys can be changed, for example to the arrow keys or the numpad.
+- Number of players, speed, obstacle settings and steering keys are remembered
+  in the browser.
 
 See [SPEC.md](SPEC.md) for the original game description and the changes made
 to it.

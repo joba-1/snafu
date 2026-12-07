@@ -47,6 +47,34 @@ Model III):
 - Speed: step interval = 180 ms × (14/180)^((speed−1)/8), i.e. about 5.5 steps
   per second at 1 and about 70 at 9. Default speed is 5.
 
+### 1-player mode (addition)
+
+- **P** toggles between 2 players and 1 player (default: 2). Switching resets
+  the score.
+- The human is player 1 (left, **W A S Y**); the computer drives the right
+  snake. **I J K M** are ignored.
+- The computer must never crash. Each step it decides after the human's turn
+  for that step is known, and:
+  1. Considers only moves into free cells that are not the human's next cell
+     (no head-on collisions), never reversing.
+  2. Flood-fills the free region behind each move and drops moves into
+     pockets: a move must keep the largest region, or at least 75% of it if
+     that is still over 400 cells.
+  3. If its region is walled off from the human, it fills it as tightly as
+     possible by hugging occupied cells (preferring straight ahead).
+  4. Otherwise it picks the move with the most territory: cells it reaches
+     strictly before the human (breadth-first distances from both heads).
+     It prefers going straight among equally good moves.
+  5. With 8% chance per step it instead turns at random among moves with at
+     least 90% of the best territory (and more than 300 cells), so it is not
+     completely predictable.
+- If the computer is ever completely trapped, it crashes and the human wins
+  ("YOU BEAT THE COMPUTER!"). In 1,000 simulated rounds at speed 9 against a
+  random and a space-seeking bot, with and without obstacles, this never
+  happened.
+- Result box in 1-player mode: "YOU CRASHED!" with the number of steps the
+  human lasted and the best of the session (reset by **ESC** or **P**).
+
 ### Obstacles
 
 - **O** cycles through: none, dots, walls, dots plus walls (default: dots plus
@@ -58,16 +86,16 @@ Model III):
 
 ### Round flow
 
-1. Title screen with controls, speed and obstacle setting; **1–9** and **O**
-   change the settings, **SPACE** starts.
+1. Title screen with controls, number of players, speed and obstacle setting;
+   **P**, **1–9** and **O** change the settings, **SPACE** starts.
 2. On **SPACE**, a new board is drawn and the two start dots blink for one
    second (the "short delay"). Direction keys pressed during this time are
    already taken.
 3. Play until a crash.
 4. The crash point blinks for one second; keys other than **ESC** are ignored.
 5. The result box shows the winner (or draw), the running score, and the
-   current settings. **1–9** and **O** can be changed here; **SPACE** starts
-   the next round.
+   current settings. **P**, **1–9** and **O** can be changed here; **SPACE**
+   starts the next round.
 
 ### Additions
 
@@ -77,4 +105,5 @@ Model III):
   fewest snake pixels and never the crash point.
 - Up to three key presses are buffered per player, so quick double turns work
   at high speed.
-- Speed and obstacle settings are remembered in the browser's local storage.
+- Number of players, speed and obstacle settings are remembered in the
+  browser's local storage.

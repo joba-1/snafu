@@ -23,6 +23,11 @@ It is a single self-contained file: open `index.html` in any browser.
   other player is shown as the winner. If both crash in the same step, it's a
   draw.
 - Turning back the way you came runs into your own body and kills you.
+- **P** switches between 2 players and 1 player against the computer. In
+  1-player mode you steer the left snake with W A S Y and the computer drives
+  the right one. It never crashes, so the question is how long you last; the
+  result box shows your steps and your best of the session. Now and then the
+  computer turns at random, so it is not completely predictable.
 - **1–9** sets the speed, from about 5 steps per second (kid speed) to about 70
   (you can't react before the first obstacle).
 - **O** cycles the obstacles: none, dots, walls, or dots plus walls. Walls are
@@ -30,6 +35,7 @@ It is a single self-contained file: open `index.html` in any browser.
 - **SPACE** starts a new round. After pressing it, the start dots blink for one
   second before the snakes move.
 - **ESC** goes back to the title screen and resets the score.
+- **P**, **1–9** and **O** work on the title screen and in the result box.
 
 ## Extras beyond the original
 
@@ -38,7 +44,7 @@ It is a single self-contained file: open `index.html` in any browser.
   of the screen so it hides as little of the snakes as possible.
 - Up to three key presses are buffered per player, so quick double turns still
   work at speed 9.
-- Speed and obstacle settings are remembered in the browser.
+- Number of players, speed and obstacle settings are remembered in the browser.
 
 See [SPEC.md](SPEC.md) for the original game description and the changes made
 to it.

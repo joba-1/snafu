@@ -3,6 +3,12 @@
 A two-player snake duel with the look and feel of a TRS-80 Model III game.
 It is a single self-contained file: open `index.html` in any browser.
 
+![Title screen](screenshots/title.png)
+
+| A round in progress | Result box with the score |
+| --- | --- |
+| ![Two snakes among dots and walls](screenshots/play.png) | ![Result box after a round](screenshots/result.png) |
+
 ## Look
 
 - The screen is the Model III's 128×48 block-graphics grid, one colour of

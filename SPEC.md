@@ -3,7 +3,7 @@
 ## Original game
 
 Remembered from a game written in assembler on a Tandy TRS-80 (probably a
-Model III):
+Model III) in 1984:
 
 - 2 players, or 1 player against the computer.
 - The whole screen is framed with a white line.

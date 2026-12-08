@@ -182,7 +182,6 @@ let players = [];
 let wins = [0, 0];
 let crashPoints = [];
 let result = "";
-let roundSteps = 0, bestSteps = 0;   // 1-player mode: how long the human lasted
 let timer = 0;            // end time of ready / crash phase
 let acc = 0, lastT = 0;
 
@@ -243,7 +242,6 @@ function placeObstacles() {
 function showTitle() {
   state = "title";
   wins = [0, 0];
-  bestSteps = 0;
   grid.fill(EMPTY);
   drawFrame();
   drawTitle();
@@ -264,8 +262,7 @@ function drawTitle() {
     print(46, 7, "* * *");
   }
   printCenter(10, "STEER YOUR SNAKE. IT GROWS WITH EVERY STEP.");
-  printCenter(11, numPlayers === 2 ? "WHOEVER CRASHES INTO ANYTHING LOSES THE ROUND."
-                                   : "THE COMPUTER NEVER CRASHES. HOW LONG CAN YOU LAST?");
+  printCenter(11, "WHOEVER CRASHES INTO ANYTHING LOSES THE ROUND.");
   printCenter(13, `PLAYERS (P): ${numPlayers}   SPEED (1-9): ${speed}   OBSTACLES (O): ${OBSTACLES[obstacles].padEnd(10)}`);
 }
 
@@ -368,7 +365,6 @@ function newRound(now) {
     return { x: s.x, y: s.y, dir: Math.floor(Math.random() * 4), queue: [], prog: 0, turned: false };
   });
   crashPoints = [];
-  roundSteps = 0;
   state = "ready";
   timer = now + 1000;
 }
@@ -376,128 +372,18 @@ function newRound(now) {
 // ---------------------------------------------------------------------------
 // Computer player
 // ---------------------------------------------------------------------------
-const AI_RANDOM = 0.08;          // chance per step of an unforced random turn
-const seen = new Uint32Array(W * H);
-const bfs = new Int32Array(W * H);
-let stamp = 0;
-
-// Size of the free region reachable from cell `start` (start counted, `blocked`
-// treated as occupied), and whether the region borders cell `foe`.
-function region(start, blocked, foe) {
-  stamp++;
-  seen[blocked] = stamp;
-  seen[start] = stamp;
-  let head = 0, tail = 0, nearFoe = false;
-  bfs[tail++] = start;
-  while (head < tail) {
-    const i = bfs[head++];
-    for (const n of [i - W, i + 1, i + W, i - 1]) {
-      if (n === foe) nearFoe = true;
-      if (seen[n] === stamp || grid[n] !== EMPTY) continue;
-      seen[n] = stamp;
-      bfs[tail++] = n;
-    }
-  }
-  return { area: tail, nearFoe };
-}
-
-// Flood fill by arrival time in ticks (vertical steps cost two) from cell
-// `start`, reached at tick `t0`, over free cells, not entering `blocked`.
-// With a `rival` flood given, it does not enter cells the rival reaches at
-// the same time or earlier either. Returns the number of cells reached
-// besides `start`; `dist` and `seenArr` hold the flood for use as a rival.
-const NB = [-W, 1, W, -1];
-const distA = new Int32Array(W * H), distB = new Int32Array(W * H);
-const seenA = new Uint32Array(W * H), seenB = new Uint32Array(W * H);
-function flood(start, t0, blocked, dist, seenArr, rival) {
-  const s = ++stamp;
-  if (blocked >= 0) { seenArr[blocked] = s; dist[blocked] = -1e9; }
-  seenArr[start] = s; dist[start] = t0;
-  const OFS = 2;                               // t0 may be as low as -2
-  const buckets = [];
-  buckets[t0 + OFS] = [start];
-  let count = 0;
-  for (let b = t0 + OFS; b < buckets.length; b++) {
-    if (!buckets[b]) continue;
-    const d = b - OFS;
-    for (const i of buckets[b]) {
-      if (dist[i] !== d) continue;             // reached faster meanwhile
-      for (let k = 0; k < 4; k++) {
-        const n = i + NB[k], nd = Math.max(1, d + COST[k]);   // no step before next tick
-        if (grid[n] !== EMPTY || (seenArr[n] === s && dist[n] <= nd)) continue;
-        if (rival && rival.seen[n] === rival.stamp && rival.dist[n] <= nd) continue;
-        if (seenArr[n] !== s) count++;
-        seenArr[n] = s; dist[n] = nd;
-        (buckets[nd + OFS] ||= []).push(n);
-      }
-    }
-  }
-  return { stamp: s, dist, seen: seenArr, count };
-}
-
-// The computer's territory if it steps into cell `mine` at tick `t`: the
-// cells it reaches strictly before the human without passing through cells
-// the human reaches first. A human stepping this tick starts from its next
-// cell; otherwise from its head as of its last step (tick -prog), free to
-// turn anywhere next tick.
-function territory(mine, t, foe) {
-  const head = idx(foe.x, foe.y), next = head + NB[foe.dir];
-  let human = null;                            // none if it is about to crash
-  if (foe.prog < COST[foe.dir]) human = flood(head, -foe.prog, mine, distB, seenB, null);
-  else if (grid[next] === EMPTY) human = flood(next, 0, mine, distB, seenB, null);
-  return flood(mine, t, -1, distA, seenA, human).count;
-}
-
-// Pick the computer's direction against the human `foe`, after the human's
-// turn for this tick is known. Called every tick: if the pick is a vertical
-// step that is not due yet, the computer waits and decides again with fresh
-// information on the next tick. Reversing is never picked, as its own neck is
-// occupied.
-const DANGER = 9;                // grid mark: cell the human may take first
-function aiDirection(me, foe) {
-  const foeHead = idx(foe.x, foe.y), foeCell = foeHead + NB[foe.dir];   // the human's next cell
-  // Cells the human may occupy by the time a step of the computer lands:
-  // a step this tick races only the human's next cell; a step that is due
-  // next tick also races the human's following step, which may be a turn.
-  const soon = [foeCell];
-  const later = foe.prog >= COST[foe.dir]
-    ? [foeCell, foeCell - 1, foeCell + 1]      // steps now, then only sideways
-    : NB.map(o => foeHead + o);                // steps next tick, any direction
-  const cands = [];
-  for (let d = 0; d < 4; d++) {
-    const x = me.x + DX[d], y = me.y + DY[d], i = idx(x, y);
-    const danger = (me.prog >= COST[d] ? soon : later).filter(c => grid[c] === EMPTY);
-    if (grid[i] !== EMPTY || danger.includes(i)) continue;
-    for (const c of danger) grid[c] = DANGER;
-    const { area, nearFoe } = region(i, foeCell, foeCell);
-    let hug = 0;                               // occupied neighbours: hugging walls fills space well
-    for (const n of [i - W, i + 1, i + W, i - 1]) if (grid[n] !== EMPTY || n === foeCell) hug++;
-    for (const c of danger) grid[c] = EMPTY;
-    cands.push({ d, i, area, nearFoe, hug });
-  }
-  if (!cands.length) return me.dir;            // trapped: nothing left to do
-  const maxArea = Math.max(...cands.map(c => c.area));
-  const best = cands.filter(c => c.area === maxArea);
-
-  // Walled off from the human: fill the own region as tightly as possible,
-  // preferring vertical steps, which last twice as long.
-  if (!best.some(c => c.nearFoe)) {
-    const maxHug = Math.max(...best.map(c => c.hug));
-    let tight = best.filter(c => c.hug === maxHug);
-    if (tight.some(c => COST[c.d] === 2)) tight = tight.filter(c => COST[c.d] === 2);
-    return (tight.find(c => c.d === me.dir) || tight[0]).d;
-  }
-  // Shared space: never step into a pocket, then claim as much territory as
-  // possible. Random turns only among moves that are nearly as good.
-  const good = cands.filter(c => c.area === maxArea || (c.area > 400 && c.area >= 0.75 * maxArea));
-  for (const c of good) c.terr = territory(c.i, Math.max(0, COST[c.d] - me.prog), foe);
-  const maxTerr = Math.max(...good.map(c => c.terr));
-  const top = good.filter(c => c.terr === maxTerr);
-  if (Math.random() < AI_RANDOM) {
-    const ok = good.filter(c => c.terr >= 0.9 * maxTerr && c.terr > 300);
-    if (ok.length) return ok[Math.floor(Math.random() * ok.length)].d;
-  }
-  return (top.find(c => c.d === me.dir) || top[Math.floor(Math.random() * top.length)]).d;
+// As in the original: the computer goes straight on and turns only when
+// the cell right ahead is taken (left or right, at random if both are free),
+// and now and then turns at random where the next cell is free. It does not
+// look further ahead and does not watch the human.
+const AI_TURN_RATE = 0.012;      // random turns per tick: mostly 0-3 across the screen
+function aiDirection(me) {
+  const free = d => grid[idx(me.x + DX[d], me.y + DY[d])] === EMPTY;
+  const due = me.prog >= COST[me.dir];
+  if (free(me.dir) && !(due && Math.random() < AI_TURN_RATE * COST[me.dir])) return me.dir;
+  const sides = [(me.dir + 1) % 4, (me.dir + 3) % 4].filter(free);
+  if (!sides.length) return me.dir;            // trapped, or no free side for a random turn
+  return sides[Math.floor(Math.random() * sides.length)];
 }
 
 // One tick. A snake steps once its direction's cost in ticks has passed
@@ -514,7 +400,7 @@ function step() {
       if (d !== p.dir) { p.dir = d; p.turned = true; break; }   // reversing runs into your own body
     }
   });
-  if (numPlayers === 1) players[1].dir = aiDirection(players[1], players[0]);
+  if (numPlayers === 1) players[1].dir = aiDirection(players[1]);
   const moving = players.map(p => p.prog >= COST[p.dir]);
   const next = players.map((p, i) => moving[i] ? { x: p.x + DX[p.dir], y: p.y + DY[p.dir] } : p);
   const dead = next.map((n, i) => moving[i] && grid[idx(n.x, n.y)] !== EMPTY);
@@ -524,13 +410,10 @@ function step() {
   if (dead[0] || dead[1]) {
     crashPoints = next.filter((n, i) => dead[i]);
     if (dead[0] && dead[1]) result = "BOTH CRASHED - DRAW!";
-    else if (numPlayers === 1) {
-      result = dead[0] ? "YOU CRASHED!" : "YOU BEAT THE COMPUTER!";
-      bestSteps = Math.max(bestSteps, roundSteps);
-    } else {
+    else {
       const w = dead[0] ? 1 : 0;
       wins[w]++;
-      result = `PLAYER ${w + 1} WINS!`;
+      result = numPlayers === 2 ? `PLAYER ${w + 1} WINS!` : w ? "YOU CRASHED!" : "YOU BEAT THE COMPUTER!";
     }
     state = "crash";
     timer = performance.now() + 1000;
@@ -542,7 +425,6 @@ function step() {
     grid[idx(p.x, p.y)] = 2 + i;
     p.prog = 0; p.turned = false;
   });
-  roundSteps++;                        // in ticks, i.e. horizontal steps
 }
 
 const BOX_C0 = 12, BOX_C1 = 51, BOX_H = 8;
@@ -574,7 +456,7 @@ function showResultBox() {
   overlay[r1 * COLS + c0] = G_BL; overlay[r1 * COLS + c1] = G_BR;
   printCenter(r0 + 2, result);
   printCenter(r0 + 3, numPlayers === 2 ? `SCORE  ${wins[0]} : ${wins[1]}`
-                                       : `YOU LASTED ${roundSteps} STEPS   BEST ${bestSteps}`);
+                                       : `YOU  ${wins[0]} : ${wins[1]}  COMPUTER`);
   updateBoxSettings();
   printCenter(r0 + 6, "SPACE = NEXT ROUND  ESC = MENU");
 }
@@ -614,7 +496,7 @@ document.addEventListener("keydown", e => {
 
   if (/^[1-9]$/.test(e.key)) speed = +e.key;
   else if (e.code === "KeyO") obstacles = (obstacles + 1) % 4;
-  else if (e.code === "KeyP") { numPlayers = 3 - numPlayers; wins = [0, 0]; bestSteps = 0; }
+  else if (e.code === "KeyP") { numPlayers = 3 - numPlayers; wins = [0, 0]; }
   else return;
   saveSettings();
   if (state === "title") drawTitle(); else updateBoxSettings();

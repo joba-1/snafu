@@ -5,7 +5,7 @@
 Remembered from a game written in assembler on a Tandy TRS-80 (probably a
 Model III):
 
-- 2 players.
+- 2 players, or 1 player against the computer.
 - The whole screen is framed with a white line.
 - Optionally some dots or straight, not too long walls are drawn, except in
   the region where the players start.
@@ -21,6 +21,9 @@ Model III):
 - Pressing **SPACE** starts a new round after a short delay.
 - Snake speed is configurable by typing a number from **1** (kid speed) to
   **9** (hard to react before the first obstacle).
+- A 1-player mode against a simple computer player: it goes straight until
+  it must turn to avoid crashing, and sometimes turns at random where that
+  does not crash, mostly 0 to 3 times on a full straight.
 - Goal: the same look and feel.
 
 ## Implementation decisions and changes
@@ -56,49 +59,28 @@ Model III):
 - At most one buffered turn is taken per step, so a quick double turn is not
   lost while a vertical step is pending.
 
-### 1-player mode (addition)
+### 1-player mode
 
 - **P** toggles between 2 players and 1 player (default: 2). Switching resets
   the score.
-- The human is player 1 (left, **W A S Y**); the computer drives the right
-  snake. **I J K M** are ignored.
-- The computer should never crash. It decides every tick, after the human's
-  turn for that tick is known. If it picks a vertical step that is not due
-  yet, it waits and decides again on the next tick with fresh information.
-  It:
-  1. Considers only moves into free cells the human cannot reach first or at
-     the same time (no head-on collisions): for a step landing this tick,
-     the human's next cell; for one landing next tick, also every cell the
-     human's following step may reach. It never reverses.
-  2. Flood-fills the free region behind each move (cells the human may reach
-     first counted as occupied) and drops moves into pockets: a move must
-     keep the largest region, or at least 75% of it if that is still over
-     400 cells.
-  3. If its region is walled off from the human, it fills it as tightly as
-     possible by hugging occupied cells, preferring vertical steps (they
-     last two ticks), then straight ahead.
-  4. Otherwise it picks the move with the most territory: cells it reaches
-     strictly before the human, by arrival time in ticks, without passing
-     through cells the human reaches first. A human stepping this tick
-     starts from its next cell, otherwise from its head in any direction.
-     It prefers going straight among equally good moves.
-  5. With 8% chance per tick it instead turns at random among moves with at
-     least 90% of the best territory (and more than 300 cells), so it is not
-     completely predictable.
-- If the computer is ever completely trapped, it crashes and the human wins
-  ("YOU BEAT THE COMPUTER!"). With equal step times in all directions, this
-  never happened in 1,000 simulated rounds against a random and a
-  space-seeking bot, with and without obstacles. Since vertical steps take
-  two ticks it does happen: in 1,000 such rounds the computer crashed in
-  7 of 500 against the random bot and 17 of 500 against the space-seeking
-  bot. The computer moves by exactly the same rules as a human player; but
-  any snake running sideways (one tick per step) now covers ground twice as
-  fast as one moving vertically (two ticks per step), so a human can cut
-  off the computer while it heads up or down, which its one-move lookahead
-  does not always see coming. A beatable computer is fine.
-- Result box in 1-player mode: "YOU CRASHED!" with the number of steps the
-  human lasted, counted in ticks (horizontal steps), and the best of the
-  session (reset by **ESC** or **P**).
+- The human is player 1 (left); the computer drives the right snake and
+  player 2's keys are ignored. The computer moves by exactly the same rules
+  as a human player (one tick per horizontal step, two per vertical step).
+- The computer plays like the original's, simple and beatable:
+  1. It goes straight on.
+  2. Only if the cell right ahead is taken does it turn left or right,
+     whichever is free (at random if both are). If neither is free, it
+     crashes. It never reverses.
+  3. Now and then it turns at random to a free side: with a chance of 1.2%
+     per tick, rolled when a step is due (2.4% before a vertical step), so
+     it makes mostly 0 to 3 random turns while crossing the screen.
+  4. It does not look further ahead and does not watch the human, so it can
+     run into a dead end or into the human head-on.
+  In 400 simulated rounds each, the computer never crashed while a free side
+  was next to it; a space-seeking bot beat it in about 9 of 10 rounds, a
+  random bot in about 3 of 10.
+- The result box shows "YOU BEAT THE COMPUTER!", "YOU CRASHED!" or a draw,
+  and the score "YOU n : m COMPUTER" (reset by **ESC** or **P**).
 
 ### Obstacles
 

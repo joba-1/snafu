@@ -31,10 +31,10 @@ It is a single self-contained file: open `index.html` in any browser.
   draw.
 - Turning back the way you came runs into your own body and kills you.
 - **P** switches between 2 players and 1 player against the computer. In
-  1-player mode you steer the left snake with W A S Y and the computer drives
-  the right one. It hardly ever crashes, so the question is how long you last;
-  the result box shows your steps and your best of the session. Now and then the
-  computer turns at random, so it is not completely predictable.
+  1-player mode you steer the left snake and the computer drives the right
+  one. Like the original's, it is not clever: it goes straight until it has
+  to turn to avoid a crash, and now and then turns at random. The result box
+  keeps the score, you against the computer.
 - **1–9** sets the speed, from about 5 horizontal steps per second (kid speed)
   to about 70 (you can't react before the first obstacle).
 - **O** cycles the obstacles: none, dots, walls, or dots plus walls. Walls are
